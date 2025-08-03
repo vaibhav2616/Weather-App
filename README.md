@@ -4,6 +4,8 @@
 
 A modern weather forecast web app built with **FastAPI**, **Open-Meteo** (zero API key required), **SQLite**, and accessible **Modern Web Guidance** UI patterns.
 
+![SkyCast Weather Preview](preview.png)
+
 ## What You Will Learn
 
 - Proxying an external REST API safely with `httpx.Client` (`follow_redirects=False` and explicit timeouts)
