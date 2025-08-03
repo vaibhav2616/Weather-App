@@ -97,3 +97,78 @@ class TTLCache:
             self._entries[key] = (now + ttl_seconds, copy.deepcopy(value))
 
 
+class OpenMeteoClient:
+    """Thread-safe client for Open-Meteo geocoding and weather forecasts."""
+
+    def __init__(
+        self,
+        transport: httpx.BaseTransport | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._clock = clock
+        self._cache = TTLCache(max_entries=128, clock=clock)
+        self._http = httpx.Client(
+            timeout=httpx.Timeout(connect=3.0, read=7.0, write=5.0, pool=5.0),
+            follow_redirects=False,
+            transport=transport,
+            headers={"User-Agent": "skycast-weather-api/1.0 (Beginner Foundation)"},
+        )
+
+    def close(self) -> None:
+        self._http.close()
+
+    def _get_json(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            resp = self._http.get(url, params=params)
+        except httpx.TimeoutException as exc:
+            raise UpstreamTimeoutError("Weather service timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamBadGatewayError("Could not reach weather service.") from exc
+
+        if resp.status_code == 429:
+            raise UpstreamRateLimitError("Weather service rate limit exceeded.")
+        if 300 <= resp.status_code < 400:
+            raise UpstreamBadGatewayError("Unexpected redirect from weather service.")
+        if resp.status_code != 200:
+            raise UpstreamBadGatewayError(f"Weather service returned status {resp.status_code}.")
+
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise UpstreamBadGatewayError("Weather service returned invalid JSON.") from exc
+
+        if not isinstance(data, dict):
+            raise UpstreamBadGatewayError("Weather service returned unexpected payload.")
+        return data
+
+    def search_locations(self, query: str, limit: int = 5) -> dict[str, Any]:
+        cleaned = query.strip()
+        cache_key = ("geocode", cleaned.lower(), limit)
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return {"results": cached, "count": len(cached), "cached": True}
+
+        raw = self._get_json(
+            GEOCODE_URL,
+            {"name": cleaned, "count": limit, "language": "en", "format": "json"},
+        )
+        raw_results = raw.get("results") or []
+        results: list[dict[str, Any]] = []
+        for item in raw_results:
+            lat = item.get("latitude")
+            lon = item.get("longitude")
+            name = item.get("name")
+            if lat is None or lon is None or not name:
+                continue
+            results.append(
+                {
+                    "name": str(name),
+                    "country": str(item.get("country") or ""),
+                    "admin1": str(item.get("admin1") or ""),
+                    "lat": round(float(lat), 4),
+                    "lon": round(float(lon), 4),
+                }
+            )
+        self._cache.set(cache_key, results, ttl_seconds=1800.0)
+        return {"results": results, "count": len(results), "cached": False}
+
