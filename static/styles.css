@@ -1,0 +1,113 @@
+:root {
+  color-scheme: light dark;
+
+  --bg-light: #f2f6fb;
+  --bg-dark: #0f172a;
+  --surface-light: #ffffff;
+  --surface-dark: #182235;
+  --soft-light: #e7eef8;
+  --soft-dark: #22304a;
+  --text-light: #0f172a;
+  --text-dark: #f1f5f9;
+  --muted-light: #475569;
+  --muted-dark: #cbd5e1;
+  --border-light: #cbd5e1;
+  --border-dark: #334155;
+  --accent-light: #0369a1;
+  --accent-dark: #38bdf8;
+  --accent-text-light: #ffffff;
+  --accent-text-dark: #082f49;
+  --error-light: #b91c1c;
+  --error-dark: #f87171;
+  --error-bg-light: #fef2f2;
+  --error-bg-dark: #450a0a;
+  --ok-light: #15803d;
+  --ok-dark: #4ade80;
+
+  --bg: var(--bg-light);
+  --surface: var(--surface-light);
+  --soft: var(--soft-light);
+  --text: var(--text-light);
+  --muted: var(--muted-light);
+  --border: var(--border-light);
+  --accent: var(--accent-light);
+  --accent-text: var(--accent-text-light);
+  --error: var(--error-light);
+  --error-bg: var(--error-bg-light);
+  --ok: var(--ok-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--bg-dark);
+    --surface: var(--surface-dark);
+    --soft: var(--soft-dark);
+    --text: var(--text-dark);
+    --muted: var(--muted-dark);
+    --border: var(--border-dark);
+    --accent: var(--accent-dark);
+    --accent-text: var(--accent-text-dark);
+    --error: var(--error-dark);
+    --error-bg: var(--error-bg-dark);
+    --ok: var(--ok-dark);
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --soft: light-dark(var(--soft-light), var(--soft-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --muted: light-dark(var(--muted-light), var(--muted-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
+    --error: light-dark(var(--error-light), var(--error-dark));
+    --error-bg: light-dark(var(--error-bg-light), var(--error-bg-dark));
+    --ok: light-dark(var(--ok-light), var(--ok-dark));
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  inset-block-start: 1rem;
+  inset-inline-start: 1rem;
+  z-index: 50;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 0.65rem 1rem;
+  border-radius: 0.6rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+:where(a, button, input, select):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
