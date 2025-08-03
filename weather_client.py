@@ -172,3 +172,126 @@ class OpenMeteoClient:
         self._cache.set(cache_key, results, ttl_seconds=1800.0)
         return {"results": results, "count": len(results), "cached": False}
 
+    def get_forecast(
+        self, lat: float, lon: float, units: str = "celsius"
+    ) -> dict[str, Any]:
+        rounded_lat = round(float(lat), 3)
+        rounded_lon = round(float(lon), 3)
+        cache_key = ("forecast", rounded_lat, rounded_lon)
+        cached_payload = self._cache.get(cache_key)
+        was_cached = cached_payload is not None
+
+        if cached_payload is None:
+            raw = self._get_json(
+                FORECAST_URL,
+                {
+                    "latitude": rounded_lat,
+                    "longitude": rounded_lon,
+                    "current": (
+                        "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                        "wind_speed_10m,weather_code,is_day"
+                    ),
+                    "hourly": "temperature_2m,weather_code",
+                    "daily": "weather_code,temperature_2m_max,temperature_2m_min,uv_index_max",
+                    "forecast_days": 7,
+                    "timezone": "auto",
+                },
+            )
+            cached_payload = self._normalize_celsius_forecast(raw, rounded_lat, rounded_lon)
+            self._cache.set(cache_key, cached_payload, ttl_seconds=600.0)
+
+        out = self._apply_units(cached_payload, units)
+        out["cached"] = was_cached
+        return out
+
+    @staticmethod
+    def _normalize_celsius_forecast(
+        raw: dict[str, Any], lat: float, lon: float
+    ) -> dict[str, Any]:
+        cur = raw.get("current")
+        hourly = raw.get("hourly")
+        daily = raw.get("daily")
+        if not isinstance(cur, dict) or not isinstance(hourly, dict) or not isinstance(daily, dict):
+            raise UpstreamBadGatewayError("Weather payload missing current, hourly, or daily sections.")
+
+        try:
+            temp_c = float(cur["temperature_2m"])
+            feels_c = float(cur["apparent_temperature"])
+            humidity = int(round(float(cur["relative_humidity_2m"])))
+            wind_kmh = round(float(cur["wind_speed_10m"]), 1)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise UpstreamBadGatewayError("Malformed current weather fields.") from exc
+
+        cond_label, icon_key = describe_wmo(cur.get("weather_code"))
+
+        h_times = hourly.get("time") or []
+        h_temps = hourly.get("temperature_2m") or []
+        h_codes = hourly.get("weather_code") or []
+        hourly_items = []
+        for idx in range(min(24, len(h_times), len(h_temps))):
+            code = h_codes[idx] if idx < len(h_codes) else None
+            label, h_icon = describe_wmo(code)
+            hourly_items.append(
+                {
+                    "time": str(h_times[idx]),
+                    "temperature": round(float(h_temps[idx]), 1),
+                    "condition": label,
+                    "icon": h_icon,
+                }
+            )
+
+        d_times = daily.get("time") or []
+        d_max = daily.get("temperature_2m_max") or []
+        d_min = daily.get("temperature_2m_min") or []
+        d_codes = daily.get("weather_code") or []
+        d_uv = daily.get("uv_index_max") or []
+        daily_items = []
+        for idx in range(min(7, len(d_times), len(d_max), len(d_min))):
+            code = d_codes[idx] if idx < len(d_codes) else None
+            label, d_icon = describe_wmo(code)
+            uv = round(float(d_uv[idx]), 1) if idx < len(d_uv) and d_uv[idx] is not None else 0.0
+            daily_items.append(
+                {
+                    "date": str(d_times[idx]),
+                    "temp_min": round(float(d_min[idx]), 1),
+                    "temp_max": round(float(d_max[idx]), 1),
+                    "uv_index_max": uv,
+                    "condition": label,
+                    "icon": d_icon,
+                }
+            )
+
+        today_uv = daily_items[0]["uv_index_max"] if daily_items else 0.0
+        return {
+            "lat": lat,
+            "lon": lon,
+            "timezone": str(raw.get("timezone") or "UTC"),
+            "current": {
+                "temperature": round(temp_c, 1),
+                "feels_like": round(feels_c, 1),
+                "humidity": humidity,
+                "wind_kmh": wind_kmh,
+                "uv_index": today_uv,
+                "condition": cond_label,
+                "icon": icon_key,
+                "is_day": bool(cur.get("is_day", 1)),
+            },
+            "hourly": hourly_items,
+            "daily": daily_items,
+        }
+
+    @staticmethod
+    def _apply_units(canonical: dict[str, Any], units: str) -> dict[str, Any]:
+        out = copy.deepcopy(canonical)
+        out["units"] = units
+        if units != "fahrenheit":
+            return out
+
+        out["current"]["temperature"] = c_to_f(out["current"]["temperature"])
+        out["current"]["feels_like"] = c_to_f(out["current"]["feels_like"])
+        for h in out["hourly"]:
+            h["temperature"] = c_to_f(h["temperature"])
+        for d in out["daily"]:
+            d["temp_min"] = c_to_f(d["temp_min"])
+            d["temp_max"] = c_to_f(d["temp_max"])
+        return out
