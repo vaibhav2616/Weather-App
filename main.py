@@ -174,3 +174,83 @@ class WeatherDB:
                 conn.close()
 
 
+def create_app(
+    db: WeatherDB | None = None,
+    weather_client: OpenMeteoClient | None = None,
+) -> FastAPI:
+    active_db = db or WeatherDB()
+    owns_client = weather_client is None
+    active_client = weather_client or OpenMeteoClient()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            if owns_client:
+                active_client.close()
+
+    app = FastAPI(
+        title="SkyCast Weather API",
+        description="Beginner Foundation Level 6: Open-Meteo proxy, caching, unit conversion & SQLite favorites.",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Sanitize non-finite float inputs (e.g., NaN/Inf) so JSON serialization never crashes.
+        cleaned_errors = []
+        for err in exc.errors():
+            item = dict(err)
+            val = item.get("input")
+            if isinstance(val, float) and (val != val or val in (float("inf"), float("-inf"))):
+                item["input"] = str(val)
+            cleaned_errors.append(item)
+        return JSONResponse(status_code=422, content={"detail": cleaned_errors})
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def serve_home() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/api/geocode")
+    def geocode_cities(
+        q: str = Query(..., min_length=1, max_length=100),
+        limit: int = Query(default=5, ge=1, le=10),
+    ) -> dict[str, Any]:
+        cleaned = q.strip()
+        if not cleaned:
+            raise HTTPException(status_code=422, detail="Search query cannot be empty.")
+        try:
+            return active_client.search_locations(cleaned, limit=limit)
+        except UpstreamTimeoutError as err:
+            raise HTTPException(status_code=504, detail=str(err)) from err
+        except UpstreamRateLimitError as err:
+            raise HTTPException(status_code=429, detail=str(err)) from err
+        except UpstreamBadGatewayError as err:
+            raise HTTPException(status_code=502, detail=str(err)) from err
+
+    @app.get("/api/forecast")
+    def get_forecast(
+        lat: float = Query(..., ge=-90.0, le=90.0, allow_inf_nan=False),
+        lon: float = Query(..., ge=-180.0, le=180.0, allow_inf_nan=False),
+        units: Units = Query(default="celsius"),
+    ) -> dict[str, Any]:
+        try:
+            return active_client.get_forecast(lat=lat, lon=lon, units=units)
+        except UpstreamTimeoutError as err:
+            raise HTTPException(status_code=504, detail=str(err)) from err
+        except UpstreamRateLimitError as err:
+            raise HTTPException(status_code=429, detail=str(err)) from err
+        except UpstreamBadGatewayError as err:
+            raise HTTPException(status_code=502, detail=str(err)) from err
+
+
+    return app
+
+
+app = create_app()
