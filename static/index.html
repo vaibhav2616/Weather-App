@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>SkyCast Weather | Beginner Foundation</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
+
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="title-block">
+        <span class="badge">Level 6 • Open-Meteo API + Caching + SVG Charts</span>
+        <h1 id="main-heading" tabindex="-1">SkyCast Weather</h1>
+        <p class="subtitle">
+          Live forecasts proxied through FastAPI with bounded TTL caching and SQLite favorites.
+        </p>
+      </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          id="unit-toggle"
+          class="btn btn-secondary"
+          aria-pressed="false"
+        >
+          Unit: °C
+        </button>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          API Docs (/docs) ↗
+        </a>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <div class="primary-column">
+        <!-- Accessible Search Landmark -->
+        <section class="card" aria-labelledby="search-heading">
+          <h2 id="search-heading">Find a City</h2>
+          <search>
+            <form id="search-form" class="search-form" aria-labelledby="search-heading">
+              <div class="field">
+                <label for="city-query">City name <span aria-hidden="true">*</span></label>
+                <span id="city-hint" class="hint">Enter at least 2 characters (e.g., Bengaluru, London, Tokyo).</span>
+                <div class="search-row">
+                  <input
+                    type="search"
+                    id="city-query"
+                    name="q"
+                    required
+                    minlength="2"
+                    maxlength="100"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    enterkeyhint="search"
+                    aria-describedby="city-hint"
+                    data-error="city-error"
+                    placeholder="Search city..."
+                  />
+                  <button type="submit" id="search-submit" class="btn btn-primary">Search</button>
+                </div>
+                <div id="city-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Please enter at least 2 characters for a city name.
+                </div>
+              </div>
+            </form>
+          </search>
+
+          <div id="search-results" class="search-results" aria-label="Matching cities"></div>
+
+          <div id="status-banner" class="status-banner" role="status">
+            <span id="status-text">Ready to load weather forecast.</span>
+            <button type="button" id="demo-fallback-btn" class="btn btn-secondary hidden">
+              Load Demo Forecast
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</body>
+</html>
