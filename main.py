@@ -249,6 +249,23 @@ def create_app(
         except UpstreamBadGatewayError as err:
             raise HTTPException(status_code=502, detail=str(err)) from err
 
+    @app.get("/api/favorites")
+    def list_favorites() -> dict[str, Any]:
+        items = active_db.list_favorites()
+        return {"favorites": items, "count": len(items)}
+
+    @app.post("/api/favorites", status_code=status.HTTP_201_CREATED)
+    def add_favorite(payload: FavoriteCreate) -> dict[str, Any]:
+        try:
+            return active_db.add_favorite(payload)
+        except DuplicateFavoriteError as err:
+            raise HTTPException(status_code=409, detail=str(err)) from err
+
+    @app.delete("/api/favorites/{fav_id}")
+    def delete_favorite(fav_id: int) -> dict[str, Any]:
+        if not active_db.delete_favorite(fav_id):
+            raise HTTPException(status_code=404, detail="Favorite city not found.")
+        return {"deleted": True, "id": fav_id}
 
     return app
 
