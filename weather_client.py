@@ -62,3 +62,38 @@ def describe_wmo(code: int | None) -> tuple[str, str]:
     return WMO_CODES.get(int(code), ("Variable conditions", "cloud"))
 
 
+class TTLCache:
+    """Thread-safe bounded in-memory cache with TTL expiration."""
+
+    def __init__(
+        self, max_entries: int = 128, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.max_entries = max_entries
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._entries: dict[Any, tuple[float, Any]] = {}
+
+    def get(self, key: Any) -> Any | None:
+        now = self.clock()
+        with self._lock:
+            item = self._entries.get(key)
+            if item is None:
+                return None
+            expires_at, value = item
+            if now >= expires_at:
+                del self._entries[key]
+                return None
+            return copy.deepcopy(value)
+
+    def set(self, key: Any, value: Any, ttl_seconds: float) -> None:
+        now = self.clock()
+        with self._lock:
+            expired = [k for k, (exp, _) in self._entries.items() if now >= exp]
+            for k in expired:
+                del self._entries[k]
+            if key not in self._entries and len(self._entries) >= self.max_entries:
+                oldest_key = next(iter(self._entries))
+                del self._entries[oldest_key]
+            self._entries[key] = (now + ttl_seconds, copy.deepcopy(value))
+
+
