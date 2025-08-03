@@ -79,8 +79,76 @@
           </div>
         </section>
 
+        <!-- Current Weather Hero -->
+        <section class="card hero-card" aria-labelledby="hero-heading">
+          <div class="hero-top">
+            <div>
+              <h2 id="hero-heading" class="hero-location">Loading location...</h2>
+              <p id="hero-meta" class="hint"></p>
+              <div class="temp-row">
+                <span id="hero-temp" class="hero-temp">--°</span>
+                <span id="hero-cond" class="hero-cond">--</span>
+              </div>
+            </div>
+            <div class="hero-side-actions">
+              <div id="hero-icon" class="weather-icon-box"></div>
+              <button type="button" id="pin-btn" class="btn btn-primary">Pin City</button>
+            </div>
+          </div>
+
+          <dl class="metrics-grid">
+            <div class="metric-item">
+              <dt>Feels Like</dt>
+              <dd id="metric-feels">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Humidity</dt>
+              <dd id="metric-humidity">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Wind</dt>
+              <dd id="metric-wind">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Max UV</dt>
+              <dd id="metric-uv">--</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- 24-Hour Temperature Curve -->
+        <section class="card" aria-labelledby="hourly-heading">
+          <div class="section-head">
+            <h2 id="hourly-heading">Next 24 Hours</h2>
+            <span id="cache-badge" class="pill-tag">Live</span>
+          </div>
+          <figure class="sparkline-figure">
+            <div id="sparkline-wrap" class="sparkline-wrap"></div>
+            <figcaption id="sparkline-caption" class="hint">
+              Hourly temperature curve across the next 24 hours.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- 7-Day Forecast -->
+        <section class="card" aria-labelledby="daily-heading">
+          <h2 id="daily-heading">7-Day Outlook</h2>
+          <div id="daily-list" class="daily-list"></div>
+        </section>
       </div>
+
+      <!-- Pinned Cities Sidebar -->
+      <aside class="card sidebar" aria-labelledby="favorites-heading">
+        <div class="section-head">
+          <h2 id="favorites-heading">Pinned Cities</h2>
+          <span class="pill-tag">SQLite</span>
+        </div>
+        <p class="hint">Click a city to switch forecasts immediately.</p>
+        <ul id="favorites-list" class="favorites-list"></ul>
+      </aside>
     </main>
   </div>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>
