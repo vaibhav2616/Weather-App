@@ -292,3 +292,193 @@ function renderForecast(data) {
   updatePinButtonState();
 }
 
+function renderFavorites() {
+  el.favoritesList.innerHTML = "";
+  for (const fav of state.favorites) {
+    const li = document.createElement("li");
+    li.className = "fav-item";
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    const isActive =
+      state.activeLocation &&
+      Math.abs(state.activeLocation.lat - fav.lat) < 0.01 &&
+      Math.abs(state.activeLocation.lon - fav.lon) < 0.01;
+    selectBtn.className = `fav-select-btn${isActive ? " active" : ""}`;
+
+    const name = document.createElement("span");
+    name.className = "fav-name";
+    name.textContent = fav.name;
+
+    const sub = document.createElement("span");
+    sub.className = "fav-sub";
+    sub.textContent = [fav.admin1, fav.country].filter(Boolean).join(", ") || `${fav.lat}, ${fav.lon}`;
+
+    selectBtn.append(name, sub);
+    selectBtn.addEventListener("click", () => loadLocationForecast(fav));
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger";
+    delBtn.setAttribute("aria-label", `Remove ${fav.name} from pinned cities`);
+    delBtn.textContent = "Remove";
+    delBtn.addEventListener("click", async () => {
+      await apiJson(`/api/favorites/${fav.id}`, { method: "DELETE" });
+      await loadFavorites();
+    });
+
+    li.append(selectBtn, delBtn);
+    el.favoritesList.appendChild(li);
+  }
+}
+
+function updatePinButtonState() {
+  if (!state.activeLocation) return;
+  const key = `${Number(state.activeLocation.lat).toFixed(3)},${Number(state.activeLocation.lon).toFixed(3)}`;
+  const pinned = state.favorites.some((f) => f.location_key === key);
+  el.pinBtn.textContent = pinned ? "★ Pinned" : "☆ Pin City";
+  el.pinBtn.disabled = pinned;
+}
+
+async function loadFavorites() {
+  const data = await apiJson("/api/favorites");
+  state.favorites = data.favorites;
+  renderFavorites();
+  updatePinButtonState();
+}
+
+async function loadLocationForecast(loc) {
+  state.activeLocation = loc;
+  renderFavorites();
+  el.statusText.textContent = `Loading forecast for ${loc.name}...`;
+  el.demoFallbackBtn.classList.add("hidden");
+
+  try {
+    const data = await apiJson(
+      `/api/forecast?lat=${encodeURIComponent(loc.lat)}&lon=${encodeURIComponent(loc.lon)}&units=${state.units}`
+    );
+    renderForecast(data);
+    el.statusText.textContent = `Updated forecast for ${loc.name}.`;
+    announce(`Loaded weather for ${loc.name}: ${data.current.temperature} ${unitSymbol()}, ${data.current.condition}`);
+  } catch (err) {
+    el.statusText.textContent = `${err.message} (Offline demo available)`;
+    el.demoFallbackBtn.classList.remove("hidden");
+    announce(err.message);
+  }
+}
+
+function loadDemoForecast() {
+  const baseC = [21, 20, 20, 22, 24, 26, 27, 26, 25, 24, 23, 22, 21, 20, 20, 21, 23, 25, 26, 25, 24, 23, 22, 21];
+  const convert = (c) => (state.units === "fahrenheit" ? Number(((c * 9) / 5 + 32).toFixed(1)) : c);
+  const demo = {
+    units: state.units,
+    cached: false,
+    timezone: "Asia/Kolkata",
+    current: {
+      temperature: convert(24.4),
+      feels_like: convert(25.1),
+      humidity: 64,
+      wind_kmh: 13.2,
+      uv_index: 6.4,
+      condition: "Partly cloudy (Demo)",
+      icon: "partly_cloudy",
+    },
+    hourly: baseC.map((t, i) => ({
+      time: `2026-03-01T${String(i).padStart(2, "0")}:00`,
+      temperature: convert(t),
+      condition: "Partly cloudy",
+      icon: "partly_cloudy",
+    })),
+    daily: [
+      { date: "2026-03-01", temp_min: convert(19), temp_max: convert(28), condition: "Clear sky" },
+      { date: "2026-03-02", temp_min: convert(18), temp_max: convert(27), condition: "Partly cloudy" },
+      { date: "2026-03-03", temp_min: convert(19), temp_max: convert(26), condition: "Light showers" },
+      { date: "2026-03-04", temp_min: convert(18), temp_max: convert(27), condition: "Mainly clear" },
+      { date: "2026-03-05", temp_min: convert(19), temp_max: convert(28), condition: "Clear sky" },
+      { date: "2026-03-06", temp_min: convert(20), temp_max: convert(29), condition: "Warm" },
+      { date: "2026-03-07", temp_min: convert(19), temp_max: convert(27), condition: "Mild" },
+    ],
+  };
+  el.demoFallbackBtn.classList.add("hidden");
+  el.statusText.textContent = "Showing offline demo forecast.";
+  renderForecast(demo);
+  el.cacheBadge.textContent = "Offline Demo";
+}
+
+el.searchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!el.cityQuery.checkValidity()) {
+    el.cityQuery.classList.add("user-invalid-fallback");
+    syncFieldAria(el.cityQuery, true);
+    el.cityQuery.focus();
+    return;
+  }
+
+  el.searchSubmit.disabled = true;
+  el.searchResults.innerHTML = "";
+  el.statusText.textContent = "Searching cities...";
+
+  try {
+    const data = await apiJson(`/api/geocode?q=${encodeURIComponent(el.cityQuery.value.trim())}&limit=5`);
+    if (data.results.length === 0) {
+      el.statusText.textContent = "No matching cities found.";
+      announce("No matching cities found.");
+      return;
+    }
+
+    el.statusText.textContent = `Found ${data.results.length} matching location(s).`;
+    for (const loc of data.results) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "result-pill";
+      btn.textContent = [loc.name, loc.admin1, loc.country].filter(Boolean).join(", ");
+      btn.addEventListener("click", () => loadLocationForecast(loc));
+      el.searchResults.appendChild(btn);
+    }
+    await loadLocationForecast(data.results[0]);
+  } catch (err) {
+    el.statusText.textContent = err.message;
+    announce(err.message);
+  } finally {
+    el.searchSubmit.disabled = false;
+  }
+});
+
+el.unitToggle.addEventListener("click", async () => {
+  state.units = state.units === "celsius" ? "fahrenheit" : "celsius";
+  const isF = state.units === "fahrenheit";
+  el.unitToggle.textContent = isF ? "Unit: °F" : "Unit: °C";
+  el.unitToggle.setAttribute("aria-pressed", String(isF));
+  if (state.activeLocation) {
+    await loadLocationForecast(state.activeLocation);
+  }
+});
+
+el.pinBtn.addEventListener("click", async () => {
+  if (!state.activeLocation) return;
+  try {
+    await apiJson("/api/favorites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state.activeLocation),
+    });
+    await loadFavorites();
+    el.statusText.textContent = `Pinned ${state.activeLocation.name}.`;
+  } catch (err) {
+    el.statusText.textContent = err.message;
+  }
+});
+
+el.demoFallbackBtn.addEventListener("click", loadDemoForecast);
+
+(async function init() {
+  await loadFavorites();
+  const initial = state.favorites[0] || {
+    name: "Bengaluru",
+    country: "India",
+    admin1: "Karnataka",
+    lat: 12.9719,
+    lon: 77.5937,
+  };
+  await loadLocationForecast(initial);
+})();
